@@ -4,7 +4,13 @@ import React, { useEffect, useState } from 'react';
 import { Check, CheckCircle2, Edit3, Trash2, X } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
 import { StatusBadge } from '@/components/StatusBadge';
-import { apiFetch, getImageUrl, ITEM_STATUSES } from '@/lib/api';
+import {
+  adminDeleteItem,
+  adminFetchLostItems,
+  adminModerateLostItem,
+  getImageUrl,
+  ITEM_STATUSES,
+} from '@/lib/api';
 
 export default function AdminLostItemsPage() {
   const [items, setItems] = useState<any[]>([]);
@@ -20,9 +26,8 @@ export default function AdminLostItemsPage() {
   });
 
   const load = async () => {
-    const q = filter ? `?approval_status=${filter}` : '';
-    const data = await apiFetch<{ items: any[] }>(`/api/admin/lost-items${q}`);
-    setItems(data.items || []);
+    const data = await adminFetchLostItems(filter);
+    setItems(data || []);
   };
 
   useEffect(() => {
@@ -36,9 +41,9 @@ export default function AdminLostItemsPage() {
         : 'Optional approval remarks:'
     );
     if (approval_status === 'rejected' && remarks === null) return;
-    await apiFetch(`/api/admin/lost-items/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ approval_status, admin_remarks: remarks || '' }),
+    await adminModerateLostItem(id, {
+      approval_status,
+      admin_remarks: remarks || '',
     });
     setMsg(`Lost item #${id} marked ${approval_status}.`);
     await load();
@@ -46,7 +51,7 @@ export default function AdminLostItemsPage() {
 
   const removeItem = async (id: number) => {
     if (!confirm(`Permanently delete lost item #${id}?`)) return;
-    await apiFetch(`/api/admin/lost-items/${id}`, { method: 'DELETE' });
+    await adminDeleteItem('lost', id);
     setMsg(`Lost item #${id} removed.`);
     await load();
   };
@@ -65,10 +70,7 @@ export default function AdminLostItemsPage() {
   const saveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
-    await apiFetch(`/api/admin/lost-items/${editing.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(editForm),
-    });
+    await adminModerateLostItem(editing.id, editForm);
     setMsg(`Updated lost item #${editing.id}.`);
     setEditing(null);
     await load();

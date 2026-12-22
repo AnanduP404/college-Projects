@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { CheckCircle2, ExternalLink, Search } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
 import { StatusBadge } from '@/components/StatusBadge';
-import { apiFetch, getImageUrl } from '@/lib/api';
+import { fetchMyClaims, getImageUrl } from '@/lib/api';
 import { Claim } from '@/types';
 
 export default function ClaimsPage() {
@@ -15,8 +15,8 @@ export default function ClaimsPage() {
   useEffect(() => {
     async function load() {
       try {
-        const data = await apiFetch<{ claims: Claim[] }>('/api/claims/my');
-        setClaims(data.claims || []);
+        const data = await fetchMyClaims();
+        setClaims(data || []);
       } catch {
         setClaims([]);
       } finally {

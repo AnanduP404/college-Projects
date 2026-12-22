@@ -6,7 +6,7 @@ import { Filter, RotateCcw, Search } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { ItemCard } from '@/components/ItemCard';
-import { apiFetch, ITEM_CATEGORIES, ITEM_STATUSES } from '@/lib/api';
+import { ITEM_CATEGORIES, ITEM_STATUSES, searchPortalItems } from '@/lib/api';
 import { PortalItem } from '@/types';
 
 function SearchContent() {
@@ -29,14 +29,8 @@ function SearchContent() {
   const runSearch = useCallback(async (activeFilters: typeof filters) => {
     setLoading(true);
     try {
-      const params = new URLSearchParams();
-      Object.entries(activeFilters).forEach(([k, v]) => {
-        if (v && v !== 'All') params.set(k, v);
-      });
-      const data = await apiFetch<{ items: PortalItem[] }>(
-        `/api/items/search?${params.toString()}`
-      );
-      setItems(data.items || []);
+      const list = await searchPortalItems(activeFilters);
+      setItems(list);
     } catch {
       setItems([]);
     } finally {

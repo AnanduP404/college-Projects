@@ -6,7 +6,7 @@ import { CheckCircle2, MessageSquare, Star } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { useAuth } from '@/context/AuthContext';
-import { apiFetch } from '@/lib/api';
+import { fetchPublicFeedback, submitFeedback } from '@/lib/api';
 import { FeedbackEntry } from '@/types';
 
 export default function FeedbackPage() {
@@ -22,10 +22,7 @@ export default function FeedbackPage() {
 
   const loadFeedback = async () => {
     try {
-      const data = await apiFetch<{
-        feedback: FeedbackEntry[];
-        average_rating: number;
-      }>('/api/feedback');
+      const data = await fetchPublicFeedback();
       setFeedbackList(data.feedback || []);
       setAvgRating(data.average_rating || 0);
     } catch {
@@ -39,15 +36,13 @@ export default function FeedbackPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) return;
     setMsg('');
     setErr('');
     setSubmitting(true);
     try {
-      const res = await apiFetch<{ message: string }>('/api/feedback', {
-        method: 'POST',
-        body: JSON.stringify({ rating, category, comment }),
-      });
-      setMsg(res.message);
+      await submitFeedback(user.id, { rating, category, comment });
+      setMsg('Thank you for your feedback!');
       setComment('');
       setRating(5);
       await loadFeedback();

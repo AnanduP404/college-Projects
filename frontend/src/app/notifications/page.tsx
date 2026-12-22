@@ -4,12 +4,16 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Bell, CheckCheck, GitCompare, Megaphone, ShieldCheck } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
-import { apiFetch } from '@/lib/api';
+import {
+  fetchNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { NotificationItem } from '@/types';
 
 export default function NotificationsPage() {
-  const { refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [loading, setLoading] = useState(true);
@@ -17,8 +21,8 @@ export default function NotificationsPage() {
   const loadNotifications = async () => {
     setLoading(true);
     try {
-      const data = await apiFetch<{ notifications: NotificationItem[] }>('/api/notifications');
-      setNotifications(data.notifications || []);
+      const data = await fetchNotifications();
+      setNotifications(data || []);
     } catch {
       setNotifications([]);
     } finally {
@@ -31,14 +35,15 @@ export default function NotificationsPage() {
   }, []);
 
   const markRead = async (id: number) => {
-    await apiFetch(`/api/notifications/${id}/read`, { method: 'PATCH' });
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n)));
+    await markNotificationRead(id);
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
     await refreshUser();
   };
 
   const markAllRead = async () => {
-    await apiFetch('/api/notifications/read-all', { method: 'PATCH' });
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
+    if (!user) return;
+    await markAllNotificationsRead(user.id);
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     await refreshUser();
   };
 

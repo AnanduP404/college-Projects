@@ -4,7 +4,13 @@ import React, { useEffect, useState } from 'react';
 import { Check, CheckCircle2, Edit3, Trash2, X } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
 import { StatusBadge } from '@/components/StatusBadge';
-import { apiFetch, getImageUrl, ITEM_STATUSES } from '@/lib/api';
+import {
+  adminDeleteItem,
+  adminFetchFoundItems,
+  adminModerateFoundItem,
+  getImageUrl,
+  ITEM_STATUSES,
+} from '@/lib/api';
 
 export default function AdminFoundItemsPage() {
   const [items, setItems] = useState<any[]>([]);
@@ -20,9 +26,8 @@ export default function AdminFoundItemsPage() {
   });
 
   const load = async () => {
-    const q = filter ? `?approval_status=${filter}` : '';
-    const data = await apiFetch<{ items: any[] }>(`/api/admin/found-items${q}`);
-    setItems(data.items || []);
+    const data = await adminFetchFoundItems(filter);
+    setItems(data || []);
   };
 
   useEffect(() => {
@@ -36,9 +41,9 @@ export default function AdminFoundItemsPage() {
         : 'Optional approval remarks:'
     );
     if (approval_status === 'rejected' && remarks === null) return;
-    await apiFetch(`/api/admin/found-items/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ approval_status, admin_remarks: remarks || '' }),
+    await adminModerateFoundItem(id, {
+      approval_status,
+      admin_remarks: remarks || '',
     });
     setMsg(
       `Found item #${id} marked ${approval_status}. ${
@@ -50,7 +55,7 @@ export default function AdminFoundItemsPage() {
 
   const removeItem = async (id: number) => {
     if (!confirm(`Permanently delete found item #${id}?`)) return;
-    await apiFetch(`/api/admin/found-items/${id}`, { method: 'DELETE' });
+    await adminDeleteItem('found', id);
     setMsg(`Found item #${id} removed.`);
     await load();
   };
@@ -69,10 +74,7 @@ export default function AdminFoundItemsPage() {
   const saveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
-    await apiFetch(`/api/admin/found-items/${editing.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(editForm),
-    });
+    await adminModerateFoundItem(editing.id, editForm);
     setMsg(`Updated found item #${editing.id}.`);
     setEditing(null);
     await load();

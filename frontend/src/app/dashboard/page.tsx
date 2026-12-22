@@ -16,7 +16,11 @@ import { DashboardShell } from '@/components/DashboardShell';
 import { StatusBadge } from '@/components/StatusBadge';
 import { AnalyticsCharts } from '@/components/AnalyticsCharts';
 import { useAuth } from '@/context/AuthContext';
-import { apiFetch } from '@/lib/api';
+import {
+  fetchDashboardAnalytics,
+  fetchMyItems,
+  fetchNotifications,
+} from '@/lib/api';
 import { AnalyticsData, NotificationItem, PortalItem } from '@/types';
 
 export default function StudentDashboardPage() {
@@ -28,14 +32,15 @@ export default function StudentDashboardPage() {
 
   useEffect(() => {
     async function load() {
+      if (!user) return;
       try {
         await refreshUser();
         const [notifRes, myRes, analyticsRes] = await Promise.all([
-          apiFetch<{ notifications: NotificationItem[] }>('/api/notifications'),
-          apiFetch<{ lost_items: PortalItem[]; found_items: PortalItem[] }>('/api/items/my'),
-          apiFetch<AnalyticsData>('/api/analytics/dashboard'),
+          fetchNotifications(),
+          fetchMyItems(user.id),
+          fetchDashboardAnalytics(),
         ]);
-        setNotifications((notifRes.notifications || []).slice(0, 5));
+        setNotifications((notifRes || []).slice(0, 5));
         const combined = [...(myRes.lost_items || []), ...(myRes.found_items || [])].sort(
           (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
         );

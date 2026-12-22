@@ -16,16 +16,8 @@ import {
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { ItemCard } from '@/components/ItemCard';
-import { apiFetch } from '@/lib/api';
-import { PortalItem } from '@/types';
-
-interface PublicStats {
-  total_lost: number;
-  total_found: number;
-  total_recovered: number;
-  active_members: number;
-  recovery_rate: number;
-}
+import { fetchPublicStats, fetchRecentItems } from '@/lib/api';
+import { PortalItem, PublicStats } from '@/types';
 
 export default function HomePage() {
   const [recentLost, setRecentLost] = useState<PortalItem[]>([]);
@@ -43,8 +35,8 @@ export default function HomePage() {
     async function loadLanding() {
       try {
         const [recentRes, statsRes] = await Promise.all([
-          apiFetch<{ lost_items: PortalItem[]; found_items: PortalItem[] }>('/api/items/recent'),
-          apiFetch<PublicStats>('/api/analytics/public'),
+          fetchRecentItems(),
+          fetchPublicStats(),
         ]);
         setRecentLost(recentRes.lost_items || []);
         setRecentFound(recentRes.found_items || []);

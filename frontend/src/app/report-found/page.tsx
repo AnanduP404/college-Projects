@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, CheckCircle2, PackageCheck, Upload } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
-import { apiFetch, ITEM_CATEGORIES } from '@/lib/api';
+import { ITEM_CATEGORIES, reportFoundItem } from '@/lib/api';
 
 export default function ReportFoundPage() {
   const [form, setForm] = useState({
@@ -33,23 +33,7 @@ export default function ReportFoundPage() {
     setError('');
     setSubmitting(true);
     try {
-      const fd = new FormData();
-      fd.append('item_name', form.item_name);
-      fd.append('category', form.category);
-      fd.append('description', form.description);
-      fd.append('colour', form.colour);
-      fd.append('found_date', form.found_date);
-      fd.append('found_location', form.found_location);
-      fd.append('additional_details', form.additional_details);
-      if (imageFile) {
-        fd.append('image', imageFile);
-      }
-
-      const data = await apiFetch<{ id: number }>('/api/items/found', {
-        method: 'POST',
-        body: fd,
-        isFormData: true,
-      });
+      const data = await reportFoundItem(form, imageFile);
       setCreatedId(data.id);
     } catch (err: any) {
       setError(err.message || 'Could not submit found item report.');

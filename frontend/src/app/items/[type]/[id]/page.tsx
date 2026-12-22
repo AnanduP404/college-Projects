@@ -22,7 +22,13 @@ import { Footer } from '@/components/Footer';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ItemCard } from '@/components/ItemCard';
 import { useAuth } from '@/context/AuthContext';
-import { apiFetch, getImageUrl } from '@/lib/api';
+import {
+  fetchItemDetail,
+  fetchItemMatches,
+  fetchMyItems,
+  getImageUrl,
+  submitClaim,
+} from '@/lib/api';
 import { ItemHistoryEntry, PortalItem } from '@/types';
 
 export default function ItemDetailsPage() {
@@ -53,16 +59,17 @@ export default function ItemDetailsPage() {
       setLoading(true);
       setError('');
       try {
+        const numericId = Number(id);
         const [detailRes, matchRes] = await Promise.all([
-          apiFetch<{ item: PortalItem; history: ItemHistoryEntry[] }>(`/api/items/${type}/${id}`),
-          apiFetch<{ matches: PortalItem[] }>(`/api/items/${type}/${id}/matches`),
+          fetchItemDetail(type, numericId),
+          fetchItemMatches(type, numericId),
         ]);
         setItem(detailRes.item);
         setHistory(detailRes.history || []);
-        setMatches(matchRes.matches || []);
+        setMatches(matchRes || []);
 
         if (user && type === 'found') {
-          const myRes = await apiFetch<{ lost_items: PortalItem[] }>('/api/items/my');
+          const myRes = await fetchMyItems(user.id);
           setMyLostItems(myRes.lost_items || []);
         }
       } catch (err: any) {
@@ -80,25 +87,24 @@ export default function ItemDetailsPage() {
     setClaimMsg('');
     setClaimSubmitting(true);
     try {
-      const fd = new FormData();
-      fd.append('found_item_id', id);
-      if (linkedLostId) fd.append('lost_item_id', linkedLostId);
-      fd.append('identifying_details', identifyingDetails);
-      fd.append('proof_description', proofDescription);
-      if (proofFile) fd.append('proof_image', proofFile);
-
-      const res = await apiFetch<{ message: string }>('/api/claims', {
-        method: 'POST',
-        body: fd,
-        isFormData: true,
-      });
-      setClaimMsg(res.message);
+      const numericId = Number(id);
+      await submitClaim(
+        {
+          found_item_id: numericId,
+          lost_item_id: linkedLostId ? Number(linkedLostId) : null,
+          identifying_details: identifyingDetails,
+          proof_description: proofDescription,
+        },
+        proofFile
+      );
+      setClaimMsg(
+        'Claim request submitted successfully. An administrator will review your ownership verification details.'
+      );
       setShowClaimForm(false);
       setIdentifyingDetails('');
       setProofDescription('');
-      const detailRes = await apiFetch<{ item: PortalItem; history: ItemHistoryEntry[] }>(
-        `/api/items/${type}/${id}`
-      );
+      setProofFile(null);
+      const detailRes = await fetchItemDetail(type, numericId);
       setItem(detailRes.item);
       setHistory(detailRes.history || []);
     } catch (err: any) {

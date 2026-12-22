@@ -1,3 +1,5 @@
+import { PortalItem } from '@/types';
+
 /**
  * Rule-Based Item Matching Utility (Deterministic Logic Only — No AI/ML)
  *
@@ -7,9 +9,6 @@
  *  3. Colour similarity (15 pts)
  *  4. Campus location similarity / shared building keywords (15 pts)
  *  5. Date proximity between lost_date and found_date (10 pts)
- *
- * Total possible score = 100. Items scoring >= 45 (or sharing category + at least one strong match)
- * are surfaced as possible matches with clear reasons.
  */
 
 const STOP_WORDS = new Set([
@@ -17,7 +16,7 @@ const STOP_WORDS = new Set([
   'for', 'to', 'from', 'by', 'my', 'item', 'college', 'campus', 'room', 'block',
 ]);
 
-const COLOUR_SYNONYMS = {
+const COLOUR_SYNONYMS: Record<string, string[]> = {
   grey: ['gray', 'silver', 'charcoal', 'slate'],
   gray: ['grey', 'silver', 'charcoal', 'slate'],
   black: ['dark', 'phantom black', 'jet black', 'matte black', 'ebony'],
@@ -27,7 +26,7 @@ const COLOUR_SYNONYMS = {
   brown: ['tan', 'khaki', 'beige', 'camel', 'leather'],
 };
 
-function tokenize(text) {
+function tokenize(text: string | null | undefined): string[] {
   if (!text) return [];
   return String(text)
     .toLowerCase()
@@ -36,16 +35,16 @@ function tokenize(text) {
     .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
 }
 
-function tokenOverlapRatio(tokensA, tokensB) {
+function tokenOverlapRatio(tokensA: string[], tokensB: string[]): number {
   if (tokensA.length === 0 || tokensB.length === 0) return 0;
   const setA = new Set(tokensA);
   const setB = new Set(tokensB);
   let matches = 0;
-  for (const t of setA) {
+  for (const t of Array.from(setA)) {
     if (setB.has(t)) {
       matches += 1;
     } else {
-      for (const b of setB) {
+      for (const b of Array.from(setB)) {
         if ((t.length >= 4 && b.includes(t)) || (b.length >= 4 && t.includes(b))) {
           matches += 0.7;
           break;
@@ -53,14 +52,14 @@ function tokenOverlapRatio(tokensA, tokensB) {
       }
     }
   }
-  const unionSize = new Set([...setA, ...setB]).size;
+  const unionSize = new Set([...Array.from(setA), ...Array.from(setB)]).size;
   return unionSize > 0 ? Math.min(1, matches / Math.min(setA.size, setB.size)) : 0;
 }
 
-function computeColourScore(colourA, colourB) {
+function computeColourScore(colourA?: string, colourB?: string) {
   const a = (colourA || '').trim().toLowerCase();
   const b = (colourB || '').trim().toLowerCase();
-  if (!a || !b) return { score: 0, matched: false };
+  if (!a || !b) return { score: 0, matched: false, label: '' };
 
   if (a === b || a.includes(b) || b.includes(a)) {
     return { score: 15, matched: true, label: 'Exact or similar colour' };
@@ -79,13 +78,13 @@ function computeColourScore(colourA, colourB) {
       }
     }
   }
-  return { score: 0, matched: false };
+  return { score: 0, matched: false, label: '' };
 }
 
-function computeLocationScore(locA, locB) {
+function computeLocationScore(locA?: string, locB?: string) {
   const a = (locA || '').trim().toLowerCase();
   const b = (locB || '').trim().toLowerCase();
-  if (!a || !b) return { score: 0, matched: false };
+  if (!a || !b) return { score: 0, matched: false, label: '' };
 
   if (a === b || a.includes(b) || b.includes(a)) {
     return { score: 15, matched: true, label: 'Same campus location' };
@@ -100,17 +99,18 @@ function computeLocationScore(locA, locB) {
   if (ratio > 0) {
     return { score: 7, matched: true, label: 'Related campus zone' };
   }
-  return { score: 0, matched: false };
+  return { score: 0, matched: false, label: '' };
 }
 
-function computeDateScore(lostDateStr, foundDateStr) {
-  if (!lostDateStr || !foundDateStr) return { score: 0, matched: false };
+function computeDateScore(lostDateStr?: string, foundDateStr?: string) {
+  if (!lostDateStr || !foundDateStr) return { score: 0, matched: false, label: '' };
   const lostTime = new Date(`${String(lostDateStr).slice(0, 10)}T00:00:00Z`).getTime();
   const foundTime = new Date(`${String(foundDateStr).slice(0, 10)}T00:00:00Z`).getTime();
-  if (Number.isNaN(lostTime) || Number.isNaN(foundTime)) return { score: 0, matched: false };
+  if (Number.isNaN(lostTime) || Number.isNaN(foundTime)) {
+    return { score: 0, matched: false, label: '' };
+  }
 
   const diffDays = (foundTime - lostTime) / (1000 * 60 * 60 * 24);
-  // Found date is typically same day or after lost date; allow small tolerance (-2 days) for reporting typos
   if (diffDays >= -2 && diffDays <= 1) {
     return { score: 10, matched: true, label: 'Same or next day' };
   }
@@ -120,38 +120,38 @@ function computeDateScore(lostDateStr, foundDateStr) {
   if (diffDays > 7 && diffDays <= 21) {
     return { score: 4, matched: true, label: 'Within 3 weeks' };
   }
-  return { score: 0, matched: false };
+  return { score: 0, matched: false, label: '' };
 }
 
-/**
- * Computes rule-based match score between a lost item and a found item.
- */
-function scorePair(lostItem, foundItem) {
-  let score = 0;
-  const reasons = [];
+export interface MatchCandidate {
+  item_name: string;
+  category: string;
+  description: string;
+  colour: string;
+  location: string;
+  date: string;
+}
 
-  // 1. Category check (30 pts)
+export function scorePair(lostItem: MatchCandidate, foundItem: MatchCandidate) {
+  let score = 0;
+  const reasons: string[] = [];
+
   if (lostItem.category && foundItem.category && lostItem.category === foundItem.category) {
     score += 30;
     reasons.push(`Same category (${lostItem.category})`);
   }
 
-  // 2. Item name & description token similarity (30 pts)
   const nameA = (lostItem.item_name || '').trim().toLowerCase();
   const nameB = (foundItem.item_name || '').trim().toLowerCase();
-  const nameTokensA = tokenize(nameA);
-  const nameTokensB = tokenize(nameB);
-  const nameRatio = tokenOverlapRatio(nameTokensA, nameTokensB);
+  const nameRatio = tokenOverlapRatio(tokenize(nameA), tokenize(nameB));
 
   if (nameA && nameB && (nameA === nameB || nameA.includes(nameB) || nameB.includes(nameA))) {
     score += 30;
     reasons.push('Strong item name match');
   } else if (nameRatio > 0) {
-    const pts = Math.round(nameRatio * 26);
-    score += pts;
+    score += Math.round(nameRatio * 26);
     reasons.push('Similar item name keywords');
   } else {
-    // Fallback to description keyword overlap (up to 12 pts)
     const descRatio = tokenOverlapRatio(tokenize(lostItem.description), tokenize(foundItem.description));
     if (descRatio >= 0.25) {
       score += Math.round(descRatio * 12);
@@ -159,22 +159,19 @@ function scorePair(lostItem, foundItem) {
     }
   }
 
-  // 3. Colour similarity (15 pts)
   const colourRes = computeColourScore(lostItem.colour, foundItem.colour);
   if (colourRes.matched) {
     score += colourRes.score;
     reasons.push(colourRes.label);
   }
 
-  // 4. Location similarity (15 pts)
-  const locRes = computeLocationScore(lostItem.lost_location, foundItem.found_location);
+  const locRes = computeLocationScore(lostItem.location, foundItem.location);
   if (locRes.matched) {
     score += locRes.score;
     reasons.push(locRes.label);
   }
 
-  // 5. Date proximity (10 pts)
-  const dateRes = computeDateScore(lostItem.lost_date, foundItem.found_date);
+  const dateRes = computeDateScore(lostItem.date, foundItem.date);
   if (dateRes.matched) {
     score += dateRes.score;
     reasons.push(dateRes.label);
@@ -186,12 +183,12 @@ function scorePair(lostItem, foundItem) {
   };
 }
 
-/**
- * Finds matching found items for a given lost item (minimum threshold 45 points).
- */
-function findMatchesForLostItem(lostItem, foundItemsList, minScore = 45) {
+export function findMatchesForLostItem(
+  lostItem: MatchCandidate,
+  foundItemsList: PortalItem[],
+  minScore = 45
+): PortalItem[] {
   return foundItemsList
-    .filter((f) => f.user_id !== lostItem.user_id || true)
     .map((found) => {
       const { match_score, match_reasons } = scorePair(lostItem, found);
       return {
@@ -200,14 +197,15 @@ function findMatchesForLostItem(lostItem, foundItemsList, minScore = 45) {
         match_reasons,
       };
     })
-    .filter((item) => item.match_score >= minScore)
-    .sort((a, b) => b.match_score - a.match_score);
+    .filter((item) => (item.match_score ?? 0) >= minScore)
+    .sort((a, b) => (b.match_score ?? 0) - (a.match_score ?? 0));
 }
 
-/**
- * Finds matching lost items for a given found item (minimum threshold 45 points).
- */
-function findMatchesForFoundItem(foundItem, lostItemsList, minScore = 45) {
+export function findMatchesForFoundItem(
+  foundItem: MatchCandidate,
+  lostItemsList: PortalItem[],
+  minScore = 45
+): PortalItem[] {
   return lostItemsList
     .map((lost) => {
       const { match_score, match_reasons } = scorePair(lost, foundItem);
@@ -217,12 +215,6 @@ function findMatchesForFoundItem(foundItem, lostItemsList, minScore = 45) {
         match_reasons,
       };
     })
-    .filter((item) => item.match_score >= minScore)
-    .sort((a, b) => b.match_score - a.match_score);
+    .filter((item) => (item.match_score ?? 0) >= minScore)
+    .sort((a, b) => (b.match_score ?? 0) - (a.match_score ?? 0));
 }
-
-module.exports = {
-  scorePair,
-  findMatchesForLostItem,
-  findMatchesForFoundItem,
-};

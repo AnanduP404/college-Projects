@@ -25,7 +25,7 @@ export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
 export type ClaimStatus = 'Pending' | 'Approved' | 'Rejected' | 'Returned';
 
 export interface User {
-  id: number;
+  id: string;
   full_name: string;
   email: string;
   campus_id: string;
@@ -48,24 +48,29 @@ export interface UserSummary {
 export interface PortalItem {
   id: number;
   type: 'lost' | 'found';
-  user_id: number;
+  user_id: string;
   item_name: string;
   category: ItemCategory;
   description: string;
   colour: string;
   date: string;
   location: string;
+  lost_date?: string;
+  found_date?: string;
+  lost_location?: string;
+  found_location?: string;
   image_path: string | null;
   approval_status: ApprovalStatus;
   item_status: ItemStatus;
   reporter_name: string;
   reporter_role: UserRole;
   reporter_department: string;
+  reporter_campus_id?: string | null;
   identifying_info?: string | null;
   additional_details?: string | null;
   admin_remarks?: string | null;
-  reporter_email?: string;
-  reporter_phone?: string;
+  reporter_email?: string | null;
+  reporter_phone?: string | null;
   is_owner?: boolean;
   created_at: string;
   updated_at?: string;
@@ -87,13 +92,13 @@ export interface Claim {
   id: number;
   found_item_id: number;
   lost_item_id: number | null;
-  claimant_id: number;
+  claimant_id: string;
   identifying_details: string;
   proof_description: string;
   proof_image_path: string | null;
   status: ClaimStatus;
   verification_notes: string | null;
-  reviewed_by: number | null;
+  reviewed_by: string | null;
   reviewed_at: string | null;
   created_at: string;
   found_item_name?: string;
@@ -119,7 +124,7 @@ export interface Claim {
 
 export interface NotificationItem {
   id: number;
-  user_id: number;
+  user_id: string;
   title: string;
   message: string;
   type: 'match' | 'claim' | 'approval' | 'rejection' | 'returned' | 'announcement' | 'system';
@@ -131,7 +136,7 @@ export interface NotificationItem {
 
 export interface FeedbackEntry {
   id: number;
-  user_id?: number;
+  user_id?: string;
   rating: number;
   category: string;
   comment: string;
@@ -150,4 +155,41 @@ export interface AnalyticsData {
   monthly_reports: { month: string; lost: number; found: number }[];
   total_recovered: number;
   claims_breakdown: Record<ClaimStatus, number>;
+}
+
+export interface PublicStats {
+  total_lost: number;
+  total_found: number;
+  total_recovered: number;
+  active_members: number;
+  recovery_rate: number;
+}
+
+export interface AdminOverview {
+  stats: {
+    total_users: number;
+    total_lost_items: number;
+    total_found_items: number;
+    total_recovered_items: number;
+    pending_claims: number;
+    total_reports: number;
+    pending_lost_approvals: number;
+    pending_found_approvals: number;
+  };
+  recent_logs: {
+    id: number;
+    admin_name: string;
+    action: string;
+    target_type: string;
+    details: string;
+    created_at: string;
+  }[];
+  recent_reports: {
+    id: number;
+    report_type: string;
+    title: string;
+    summary: string;
+    status: string;
+    created_at: string;
+  }[];
 }

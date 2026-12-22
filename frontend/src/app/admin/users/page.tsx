@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Edit3, Search, UserCheck, UserX } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
 import { StatusBadge } from '@/components/StatusBadge';
-import { apiFetch } from '@/lib/api';
+import { adminFetchUsers, adminUpdateUser } from '@/lib/api';
 import { User } from '@/types';
 
 export default function AdminUsersPage() {
@@ -24,11 +24,8 @@ export default function AdminUsersPage() {
 
   const loadUsers = async () => {
     try {
-      const params = new URLSearchParams();
-      if (q) params.set('q', q);
-      if (roleFilter) params.set('role', roleFilter);
-      const data = await apiFetch<{ users: User[] }>(`/api/admin/users?${params.toString()}`);
-      setUsers(data.users || []);
+      const data = await adminFetchUsers({ q, role: roleFilter });
+      setUsers(data || []);
     } catch {
       // ignore
     }
@@ -43,10 +40,7 @@ export default function AdminUsersPage() {
     setErr('');
     const nextStatus = u.status === 'active' ? 'inactive' : 'active';
     try {
-      await apiFetch(`/api/admin/users/${u.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status: nextStatus }),
-      });
+      await adminUpdateUser(u.id, { status: nextStatus });
       setMsg(`User ${u.full_name} marked as ${nextStatus}.`);
       await loadUsers();
     } catch (e: any) {
@@ -71,10 +65,7 @@ export default function AdminUsersPage() {
     setMsg('');
     setErr('');
     try {
-      await apiFetch(`/api/admin/users/${editing.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(editForm),
-      });
+      await adminUpdateUser(editing.id, editForm);
       setMsg(`Updated user ${editForm.full_name}.`);
       setEditing(null);
       await loadUsers();

@@ -6,7 +6,8 @@ import { GitCompare, Info } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
 import { ItemCard } from '@/components/ItemCard';
 import { StatusBadge } from '@/components/StatusBadge';
-import { apiFetch } from '@/lib/api';
+import { fetchMyMatches } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import { PortalItem } from '@/types';
 
 interface MatchGroup {
@@ -15,14 +16,16 @@ interface MatchGroup {
 }
 
 export default function MatchesPage() {
+  const { user } = useAuth();
   const [groups, setGroups] = useState<MatchGroup[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function loadMatches() {
+      if (!user) return;
       try {
-        const data = await apiFetch<{ match_groups: MatchGroup[] }>('/api/items/matches/my');
-        setGroups(data.match_groups || []);
+        const data = await fetchMyMatches(user.id);
+        setGroups(data || []);
       } catch {
         setGroups([]);
       } finally {
@@ -30,7 +33,7 @@ export default function MatchesPage() {
       }
     }
     loadMatches();
-  }, []);
+  }, [user]);
 
   return (
     <DashboardShell
