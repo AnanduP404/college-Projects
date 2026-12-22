@@ -14,7 +14,14 @@ import {
 import { DashboardShell } from '@/components/DashboardShell';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/context/AuthContext';
-import { apiFetch, ITEM_CATEGORIES } from '@/lib/api';
+import {
+  changeMyPassword,
+  deleteMyItem,
+  fetchMyItems,
+  ITEM_CATEGORIES,
+  updateMyItem,
+  updateMyProfile,
+} from '@/lib/api';
 import { PortalItem } from '@/types';
 
 const LOCKED = new Set(['Claim Pending', 'Approved', 'Returned', 'Closed']);
@@ -45,10 +52,9 @@ export default function ProfilePage() {
   });
 
   const loadMyItems = async () => {
+    if (!user) return;
     try {
-      const data = await apiFetch<{ lost_items: PortalItem[]; found_items: PortalItem[] }>(
-        '/api/items/my'
-      );
+      const data = await fetchMyItems(user.id);
       setMyLost(data.lost_items || []);
       setMyFound(data.found_items || []);
     } catch {
@@ -70,15 +76,13 @@ export default function ProfilePage() {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) return;
     setMsg('');
     setErr('');
     try {
-      const res = await apiFetch<{ message: string }>('/api/auth/profile', {
-        method: 'PUT',
-        body: JSON.stringify(profileForm),
-      });
+      await updateMyProfile(user.id, profileForm);
       await refreshUser();
-      setMsg(res.message);
+      setMsg('Profile updated successfully.');
     } catch (e: any) {
       setErr(e.message);
     }
@@ -86,15 +90,13 @@ export default function ProfilePage() {
 
   const handleChangePw = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) return;
     setMsg('');
     setErr('');
     try {
-      const res = await apiFetch<{ message: string }>('/api/auth/change-password', {
-        method: 'PUT',
-        body: JSON.stringify(pwForm),
-      });
+      await changeMyPassword(user.email, pwForm.current_password, pwForm.new_password);
       setPwForm({ current_password: '', new_password: '' });
-      setMsg(res.message);
+      setMsg('Password changed successfully.');
     } catch (e: any) {
       setErr(e.message);
     }
@@ -118,33 +120,8 @@ export default function ProfilePage() {
     setMsg('');
     setErr('');
     try {
-      const payload =
-        editingItem.type === 'lost'
-          ? {
-              item_name: editForm.item_name,
-              category: editForm.category,
-              colour: editForm.colour,
-              lost_location: editForm.location,
-              lost_date: editForm.date,
-              description: editForm.description,
-            }
-          : {
-              item_name: editForm.item_name,
-              category: editForm.category,
-              colour: editForm.colour,
-              found_location: editForm.location,
-              found_date: editForm.date,
-              description: editForm.description,
-            };
-
-      const res = await apiFetch<{ message: string }>(
-        `/api/items/${editingItem.type}/${editingItem.id}`,
-        {
-          method: 'PUT',
-          body: JSON.stringify(payload),
-        }
-      );
-      setMsg(res.message);
+      await updateMyItem(editingItem.type, editingItem.id, editForm);
+      setMsg('Item report updated successfully.');
       setEditingItem(null);
       await loadMyItems();
     } catch (e: any) {
@@ -157,10 +134,8 @@ export default function ProfilePage() {
     setMsg('');
     setErr('');
     try {
-      const res = await apiFetch<{ message: string }>(`/api/items/${item.type}/${item.id}`, {
-        method: 'DELETE',
-      });
-      setMsg(res.message);
+      await deleteMyItem(item.type, item.id, item.image_path);
+      setMsg('Item report deleted successfully.');
       await loadMyItems();
       await refreshUser();
     } catch (e: any) {

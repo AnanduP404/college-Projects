@@ -1,15 +1,14 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiFetch, getStoredToken, setStoredToken } from '@/lib/api';
+import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import { User, UserSummary } from '@/types';
 
 interface AuthContextValue {
   user: User | null;
   summary: UserSummary | null;
   loading: boolean;
-  setSession: (token: string, user: User) => Promise<void>;
-  refreshUser: () => Promise<void>;
+  refreshUser: () => Promise<User | null>;
   logout: () => Promise<void>;
 }
 
@@ -17,8 +16,7 @@ const AuthContext = createContext<AuthContextValue>({
   user: null,
   summary: null,
   loading: true,
-  setSession: async () => {},
-  refreshUser: async () => {},
+  refreshUser: async () => null,
   logout: async () => {},
 });
 
@@ -27,54 +25,103 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [summary, setSummary] = useState<UserSummary | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const refreshUser = useCallback(async () => {
-    const token = getStoredToken();
-    if (!token) {
+  const loadProfileAndSummary = useCallback(async (userId: string): Promise<User | null> => {
+    const supabase = getSupabase();
+
+    const { data: profile, error: profErr } = await supabase
+      .from('profiles')
+      .select('id, full_name, email, campus_id, department, phone, role, status, created_at')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (profErr || !profile || profile.status !== 'active') {
+      if (profile && profile.status !== 'active') {
+        await supabase.auth.signOut();
+      }
       setUser(null);
       setSummary(null);
+      return null;
+    }
+
+    const { data: sumData } = await supabase.rpc('get_my_summary');
+    setUser(profile as User);
+    setSummary((sumData as UserSummary) || null);
+    return profile as User;
+  }, []);
+
+  const refreshUser = useCallback(async (): Promise<User | null> => {
+    if (!isSupabaseConfigured()) {
+      setUser(null);
+      setSummary(null);
+      setLoading(false);
+      return null;
+    }
+
+    try {
+      const supabase = getSupabase();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.user) {
+        setUser(null);
+        setSummary(null);
+        return null;
+      }
+
+      return await loadProfileAndSummary(session.user.id);
+    } catch {
+      setUser(null);
+      setSummary(null);
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }, [loadProfileAndSummary]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) {
       setLoading(false);
       return;
     }
 
-    try {
-      const data = await apiFetch<{ user: User; summary: UserSummary }>('/api/auth/me');
-      setUser(data.user);
-      setSummary(data.summary);
-    } catch {
-      setStoredToken(null);
-      setUser(null);
-      setSummary(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
     refreshUser();
-  }, [refreshUser]);
 
-  const setSession = useCallback(
-    async (token: string, loggedUser: User) => {
-      setStoredToken(token);
-      setUser(loggedUser);
-      await refreshUser();
-    },
-    [refreshUser]
-  );
+    const supabase = getSupabase();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session?.user) {
+        setUser(null);
+        setSummary(null);
+        setLoading(false);
+        return;
+      }
+      // Defer Supabase calls outside auth callback tick
+      setTimeout(() => {
+        loadProfileAndSummary(session.user.id).finally(() => setLoading(false));
+      }, 0);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [refreshUser, loadProfileAndSummary]);
 
   const logout = useCallback(async () => {
-    try {
-      await apiFetch('/api/auth/logout', { method: 'POST' });
-    } catch {
-      // Ignore logout network error
+    if (isSupabaseConfigured()) {
+      try {
+        await getSupabase().auth.signOut();
+      } catch {
+        // Ignore signOut network errors
+      }
     }
-    setStoredToken(null);
     setUser(null);
     setSummary(null);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, summary, loading, setSession, refreshUser, logout }}>
+    <AuthContext.Provider value={{ user, summary, loading, refreshUser, logout }}>
       {children}
     </AuthContext.Provider>
   );

@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, PackageCheck, ShieldCheck, XCircle } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
 import { StatusBadge } from '@/components/StatusBadge';
-import { apiFetch, getImageUrl } from '@/lib/api';
+import { adminFetchClaims, adminProcessClaim, getImageUrl } from '@/lib/api';
 import { Claim, ClaimStatus } from '@/types';
 
 export default function AdminClaimsPage() {
@@ -16,9 +16,8 @@ export default function AdminClaimsPage() {
   const [err, setErr] = useState('');
 
   const loadClaims = async () => {
-    const q = filter ? `?status=${filter}` : '';
-    const data = await apiFetch<{ claims: Claim[] }>(`/api/admin/claims${q}`);
-    setClaims(data.claims || []);
+    const data = await adminFetchClaims(filter);
+    setClaims(data || []);
   };
 
   useEffect(() => {
@@ -29,11 +28,8 @@ export default function AdminClaimsPage() {
     setMsg('');
     setErr('');
     try {
-      const res = await apiFetch<{ message: string }>(`/api/admin/claims/${claimId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status, verification_notes: notes }),
-      });
-      setMsg(res.message);
+      await adminProcessClaim(claimId, status, notes);
+      setMsg(`Claim status updated to ${status}.`);
       setSelected(null);
       setNotes('');
       await loadClaims();

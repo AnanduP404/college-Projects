@@ -6,13 +6,12 @@ import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowLeft, Shield } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
-import { apiFetch } from '@/lib/api';
+import { getSupabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
-import { User } from '@/types';
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const { setSession } = useAuth();
+  const { refreshUser } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,11 +23,26 @@ export default function AdminLoginPage() {
     setError('');
     setSubmitting(true);
     try {
-      const data = await apiFetch<{ token: string; user: User }>('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password, portal: 'admin' }),
+      const supabase = getSupabase();
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
       });
-      await setSession(data.token, data.user);
+      if (signInErr) {
+        throw new Error(signInErr.message || 'Administrator authentication failed.');
+      }
+
+      const profile = await refreshUser();
+      if (!profile) {
+        await supabase.auth.signOut();
+        throw new Error('Account is deactivated. Please contact the administrator.');
+      }
+      if (profile.role !== 'admin') {
+        await supabase.auth.signOut();
+        await refreshUser();
+        throw new Error('Access restricted. Administrator credentials are required.');
+      }
+
       router.push('/admin');
     } catch (err: any) {
       setError(err.message || 'Administrator authentication failed.');

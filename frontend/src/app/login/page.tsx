@@ -6,38 +6,45 @@ import { useRouter } from 'next/navigation';
 import { AlertCircle, CheckCircle2, KeyRound, LogIn, Shield } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
-import { apiFetch } from '@/lib/api';
+import { getSupabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
-import { User } from '@/types';
 
 export default function LoginPage() {
   const router = useRouter();
-  const { setSession } = useAuth();
+  const { refreshUser } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Forgot password state
+  // Forgot password state (Supabase Auth email reset)
   const [showForgot, setShowForgot] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
-  const [resetCode, setResetCode] = useState('');
-  const [newPassword, setNewPassword] = useState('');
   const [forgotMsg, setForgotMsg] = useState('');
-  const [demoCode, setDemoCode] = useState('');
+  const [sendingReset, setSendingReset] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSubmitting(true);
     try {
-      const data = await apiFetch<{ token: string; user: User }>('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
+      const supabase = getSupabase();
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
       });
-      await setSession(data.token, data.user);
-      router.push(data.user.role === 'admin' ? '/admin' : '/dashboard');
+      if (signInErr) {
+        throw new Error(signInErr.message || 'Invalid email or password.');
+      }
+
+      const profile = await refreshUser();
+      if (!profile) {
+        await supabase.auth.signOut();
+        throw new Error('Account is deactivated or profile not found. Please contact the administrator.');
+      }
+
+      router.push(profile.role === 'admin' ? '/admin' : '/dashboard');
     } catch (err: any) {
       setError(err.message || 'Login failed.');
     } finally {
@@ -49,41 +56,24 @@ export default function LoginPage() {
     e.preventDefault();
     setError('');
     setForgotMsg('');
+    setSendingReset(true);
     try {
-      const data = await apiFetch<{ message: string; demo_reset_code?: string }>(
-        '/api/auth/forgot-password',
-        {
-          method: 'POST',
-          body: JSON.stringify({ email: forgotEmail }),
-        }
+      const supabase = getSupabase();
+      const redirectTo = `${window.location.origin}/reset-password`;
+      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
+        forgotEmail.trim().toLowerCase(),
+        { redirectTo }
       );
-      setForgotMsg(data.message);
-      if (data.demo_reset_code) {
-        setDemoCode(data.demo_reset_code);
-        setResetCode(data.demo_reset_code);
-      }
-    } catch (err: any) {
-      setError(err.message || 'Could not request password reset.');
-    }
-  };
+      if (resetErr) throw new Error(resetErr.message);
 
-  const handleResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    try {
-      const data = await apiFetch<{ message: string }>('/api/auth/reset-password', {
-        method: 'POST',
-        body: JSON.stringify({
-          email: forgotEmail,
-          reset_code: resetCode,
-          new_password: newPassword,
-        }),
-      });
-      setForgotMsg(data.message);
+      setForgotMsg(
+        'If this email is registered, a Supabase password reset link has been sent to your inbox.'
+      );
       setShowForgot(false);
-      setEmail(forgotEmail);
     } catch (err: any) {
-      setError(err.message || 'Could not reset password.');
+      setError(err.message || 'Could not send password reset email.');
+    } finally {
+      setSendingReset(false);
     }
   };
 
@@ -113,14 +103,7 @@ export default function LoginPage() {
           {forgotMsg && (
             <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              <div>
-                <p>{forgotMsg}</p>
-                {demoCode && (
-                  <p className="mt-1 font-mono font-bold text-xs">
-                    Verification Code: {demoCode}
-                  </p>
-                )}
-              </div>
+              <span>{forgotMsg}</span>
             </div>
           )}
 
@@ -191,49 +174,13 @@ export default function LoginPage() {
                 </div>
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-semibold text-sm flex items-center justify-center gap-2"
+                  disabled={sendingReset}
+                  className="w-full py-2.5 rounded-lg bg-slate-800 hover:bg-slate-900 disabled:opacity-60 text-white font-semibold text-sm flex items-center justify-center gap-2"
                 >
                   <KeyRound className="w-4 h-4" />
-                  Generate Reset Code
+                  {sendingReset ? 'Sending Reset Link...' : 'Send Password Reset Email'}
                 </button>
               </form>
-
-              {demoCode && (
-                <form onSubmit={handleResetPassword} className="space-y-3 pt-3 border-t border-slate-200">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Verification Code
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={resetCode}
-                      onChange={(e) => setResetCode(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      New Password
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      minLength={6}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Min 6 characters"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm"
-                  >
-                    Update Password
-                  </button>
-                </form>
-              )}
 
               <button
                 type="button"

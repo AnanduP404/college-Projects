@@ -3,7 +3,11 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Eye, EyeOff, MessageSquare, Star, Trash2 } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
-import { apiFetch } from '@/lib/api';
+import {
+  adminDeleteFeedback,
+  adminFetchFeedback,
+  adminModerateFeedback,
+} from '@/lib/api';
 import { FeedbackEntry } from '@/types';
 
 export default function AdminFeedbackPage() {
@@ -11,8 +15,8 @@ export default function AdminFeedbackPage() {
   const [msg, setMsg] = useState('');
 
   const loadFeedback = async () => {
-    const data = await apiFetch<{ feedback: FeedbackEntry[] }>('/api/admin/feedback');
-    setFeedbackList(data.feedback || []);
+    const data = await adminFetchFeedback();
+    setFeedbackList(data || []);
   };
 
   useEffect(() => {
@@ -20,10 +24,7 @@ export default function AdminFeedbackPage() {
   }, []);
 
   const toggleVisibility = async (fb: FeedbackEntry) => {
-    await apiFetch(`/api/admin/feedback/${fb.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ is_visible: !fb.is_visible }),
-    });
+    await adminModerateFeedback(fb.id, { is_visible: !fb.is_visible });
     setMsg(`Feedback #${fb.id} visibility updated.`);
     await loadFeedback();
   };
@@ -31,17 +32,14 @@ export default function AdminFeedbackPage() {
   const replyFeedback = async (fb: FeedbackEntry) => {
     const resp = prompt('Enter official admin response:', fb.admin_response || '');
     if (resp === null) return;
-    await apiFetch(`/api/admin/feedback/${fb.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ admin_response: resp }),
-    });
+    await adminModerateFeedback(fb.id, { admin_response: resp });
     setMsg(`Admin response saved for feedback #${fb.id}.`);
     await loadFeedback();
   };
 
   const deleteFeedback = async (id: number) => {
     if (!confirm(`Delete feedback #${id}?`)) return;
-    await apiFetch(`/api/admin/feedback/${id}`, { method: 'DELETE' });
+    await adminDeleteFeedback(id);
     setMsg(`Feedback #${id} deleted.`);
     await loadFeedback();
   };

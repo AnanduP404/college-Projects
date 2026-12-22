@@ -14,37 +14,12 @@ import {
 } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
 import { AnalyticsCharts } from '@/components/AnalyticsCharts';
-import { apiFetch } from '@/lib/api';
-import { AnalyticsData } from '@/types';
-
-interface AdminOverview {
-  stats: {
-    total_users: number;
-    total_lost_items: number;
-    total_found_items: number;
-    total_recovered_items: number;
-    pending_claims: number;
-    total_reports: number;
-    pending_lost_approvals: number;
-    pending_found_approvals: number;
-  };
-  recent_logs: {
-    id: number;
-    admin_name: string;
-    action: string;
-    target_type: string;
-    details: string;
-    created_at: string;
-  }[];
-  recent_reports: {
-    id: number;
-    report_type: string;
-    title: string;
-    summary: string;
-    status: string;
-    created_at: string;
-  }[];
-}
+import {
+  adminBroadcastAnnouncement,
+  adminFetchOverview,
+  fetchDashboardAnalytics,
+} from '@/lib/api';
+import { AdminOverview, AnalyticsData } from '@/types';
 
 export default function AdminDashboardPage() {
   const [overview, setOverview] = useState<AdminOverview | null>(null);
@@ -57,8 +32,8 @@ export default function AdminDashboardPage() {
   const loadData = async () => {
     try {
       const [ovRes, anRes] = await Promise.all([
-        apiFetch<AdminOverview>('/api/admin/overview'),
-        apiFetch<AnalyticsData>('/api/analytics/dashboard'),
+        adminFetchOverview(),
+        fetchDashboardAnalytics(),
       ]);
       setOverview(ovRes);
       setAnalytics(anRes);
@@ -76,11 +51,8 @@ export default function AdminDashboardPage() {
     setAnnounceStatus('');
     setSending(true);
     try {
-      const res = await apiFetch<{ message: string }>('/api/admin/announcements', {
-        method: 'POST',
-        body: JSON.stringify({ title: announceTitle, message: announceMsg }),
-      });
-      setAnnounceStatus(res.message);
+      const count = await adminBroadcastAnnouncement(announceTitle, announceMsg);
+      setAnnounceStatus(`Announcement sent to ${count} active campus users.`);
       setAnnounceTitle('');
       setAnnounceMsg('');
       await loadData();

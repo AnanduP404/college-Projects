@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, CheckCircle2, FilePlus2, GitCompare, Upload } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
-import { apiFetch, ITEM_CATEGORIES } from '@/lib/api';
+import { ITEM_CATEGORIES, reportLostItem } from '@/lib/api';
 
 export default function ReportLostPage() {
   const [form, setForm] = useState({
@@ -37,23 +37,7 @@ export default function ReportLostPage() {
     setError('');
     setSubmitting(true);
     try {
-      const fd = new FormData();
-      fd.append('item_name', form.item_name);
-      fd.append('category', form.category);
-      fd.append('description', form.description);
-      fd.append('colour', form.colour);
-      fd.append('lost_date', form.lost_date);
-      fd.append('lost_location', form.lost_location);
-      fd.append('identifying_info', form.identifying_info);
-      if (imageFile) {
-        fd.append('image', imageFile);
-      }
-
-      const data = await apiFetch<{ id: number; matches_found: number }>('/api/items/lost', {
-        method: 'POST',
-        body: fd,
-        isFormData: true,
-      });
+      const data = await reportLostItem(form, imageFile);
       setResult(data);
     } catch (err: any) {
       setError(err.message || 'Could not submit lost item report.');
