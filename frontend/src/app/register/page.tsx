@@ -36,6 +36,24 @@ export default function RegisterPage() {
     setError('');
     setConfirmationMsg('');
 
+    const fullName = form.full_name.trim();
+    const email = form.email.trim().toLowerCase();
+    const campusId = form.campus_id.trim();
+    const department = form.department.trim();
+    const phone = form.phone.trim();
+
+    if (!fullName || !email || !campusId || !department || !phone) {
+      setError('All required registration fields must be filled out.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (!/^[+\d\s()-]{7,20}$/.test(phone)) {
+      setError('Please enter a valid phone number (7-20 digits).');
+      return;
+    }
     if (form.password.length < 6) {
       setError('Password must be at least 6 characters long.');
       return;
@@ -49,14 +67,14 @@ export default function RegisterPage() {
     try {
       const supabase = getSupabase();
       const { data, error: signUpErr } = await supabase.auth.signUp({
-        email: form.email.trim().toLowerCase(),
+        email,
         password: form.password,
         options: {
           data: {
-            full_name: form.full_name.trim(),
-            campus_id: form.campus_id.trim(),
-            department: form.department.trim(),
-            phone: form.phone.trim(),
+            full_name: fullName,
+            campus_id: campusId,
+            department,
+            phone,
             role: form.role === 'staff' ? 'staff' : 'student',
           },
         },
@@ -66,8 +84,15 @@ export default function RegisterPage() {
         throw new Error(signUpErr.message || 'Registration failed.');
       }
 
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error('An account with this email address is already registered. Please log in instead.');
+      }
+
       if (data.session) {
-        await refreshUser();
+        const profile = await refreshUser();
+        if (!profile) {
+          throw new Error('Account created, but your profile could not be loaded. Please try logging in.');
+        }
         router.push('/dashboard');
       } else {
         setConfirmationMsg(

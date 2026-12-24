@@ -338,47 +338,59 @@ export async function reportLostItem(
   const supabase = getSupabase();
   const imagePath = imageFile ? await uploadImageToSupabase(imageFile, 'lost') : null;
 
-  const { data: lostId, error } = await supabase.rpc('report_lost_item', {
-    p_item_name: payload.item_name,
-    p_category: payload.category,
-    p_description: payload.description,
-    p_colour: payload.colour,
-    p_lost_date: payload.lost_date,
-    p_lost_location: payload.lost_location,
-    p_image_path: imagePath,
-    p_identifying_info: payload.identifying_info || null,
-  });
-
-  if (error) throw new Error(error.message);
-
-  const { data: approvedFound } = await supabase
-    .from('public_found_items')
-    .select('*')
-    .eq('approval_status', 'approved')
-    .in('item_status', ['Available', 'Claim Pending']);
-
-  const matches = findMatchesForLostItem(
-    {
-      item_name: payload.item_name,
-      category: payload.category,
-      description: payload.description,
-      colour: payload.colour,
-      location: payload.lost_location,
-      date: payload.lost_date,
-    },
-    (approvedFound || []) as PortalItem[]
-  );
-
-  if (matches.length > 0) {
-    await supabase.rpc('create_self_match_notification', {
-      p_title: `${matches.length} Possible Match${matches.length > 1 ? 'es' : ''} Found!`,
-      p_message: `Your lost report "${payload.item_name}" matches "${matches[0].item_name}" found near ${matches[0].location}.`,
-      p_related_item_type: 'found',
-      p_related_item_id: matches[0].id,
+  let lostId: unknown;
+  try {
+    const { data, error } = await supabase.rpc('report_lost_item', {
+      p_item_name: payload.item_name,
+      p_category: payload.category,
+      p_description: payload.description,
+      p_colour: payload.colour,
+      p_lost_date: payload.lost_date,
+      p_lost_location: payload.lost_location,
+      p_image_path: imagePath,
+      p_identifying_info: payload.identifying_info || null,
     });
+    if (error) throw new Error(error.message);
+    lostId = data;
+  } catch (err) {
+    if (imagePath) await deleteImageFromSupabase(imagePath);
+    throw err;
   }
 
-  return { id: Number(lostId), matches_found: matches.length };
+  let matchCount = 0;
+  try {
+    const { data: approvedFound } = await supabase
+      .from('public_found_items')
+      .select('*')
+      .eq('approval_status', 'approved')
+      .in('item_status', ['Available', 'Claim Pending']);
+
+    const matches = findMatchesForLostItem(
+      {
+        item_name: payload.item_name,
+        category: payload.category,
+        description: payload.description,
+        colour: payload.colour,
+        location: payload.lost_location,
+        date: payload.lost_date,
+      },
+      (approvedFound || []) as PortalItem[]
+    );
+    matchCount = matches.length;
+
+    if (matches.length > 0) {
+      await supabase.rpc('create_self_match_notification', {
+        p_title: `${matches.length} Possible Match${matches.length > 1 ? 'es' : ''} Found!`,
+        p_message: `Your lost report "${payload.item_name}" matches "${matches[0].item_name}" found near ${matches[0].location}.`,
+        p_related_item_type: 'found',
+        p_related_item_id: matches[0].id,
+      });
+    }
+  } catch {
+    // Non-fatal: lost report was already saved
+  }
+
+  return { id: Number(lostId), matches_found: matchCount };
 }
 
 export async function reportFoundItem(
@@ -396,19 +408,24 @@ export async function reportFoundItem(
   const supabase = getSupabase();
   const imagePath = imageFile ? await uploadImageToSupabase(imageFile, 'found') : null;
 
-  const { data: foundId, error } = await supabase.rpc('report_found_item', {
-    p_item_name: payload.item_name,
-    p_category: payload.category,
-    p_description: payload.description,
-    p_colour: payload.colour,
-    p_found_date: payload.found_date,
-    p_found_location: payload.found_location,
-    p_image_path: imagePath,
-    p_additional_details: payload.additional_details || null,
-  });
+  try {
+    const { data: foundId, error } = await supabase.rpc('report_found_item', {
+      p_item_name: payload.item_name,
+      p_category: payload.category,
+      p_description: payload.description,
+      p_colour: payload.colour,
+      p_found_date: payload.found_date,
+      p_found_location: payload.found_location,
+      p_image_path: imagePath,
+      p_additional_details: payload.additional_details || null,
+    });
 
-  if (error) throw new Error(error.message);
-  return { id: Number(foundId) };
+    if (error) throw new Error(error.message);
+    return { id: Number(foundId) };
+  } catch (err) {
+    if (imagePath) await deleteImageFromSupabase(imagePath);
+    throw err;
+  }
 }
 
 export async function updateMyItem(
@@ -479,16 +496,21 @@ export async function submitClaim(
     ? await uploadImageToSupabase(proofFile, 'claims')
     : null;
 
-  const { data: claimId, error } = await supabase.rpc('submit_claim', {
-    p_found_item_id: payload.found_item_id,
-    p_lost_item_id: payload.lost_item_id || null,
-    p_identifying_details: payload.identifying_details,
-    p_proof_description: payload.proof_description,
-    p_proof_image_path: proofImagePath,
-  });
+  try {
+    const { data: claimId, error } = await supabase.rpc('submit_claim', {
+      p_found_item_id: payload.found_item_id,
+      p_lost_item_id: payload.lost_item_id || null,
+      p_identifying_details: payload.identifying_details,
+      p_proof_description: payload.proof_description,
+      p_proof_image_path: proofImagePath,
+    });
 
-  if (error) throw new Error(error.message);
-  return Number(claimId);
+    if (error) throw new Error(error.message);
+    return Number(claimId);
+  } catch (err) {
+    if (proofImagePath) await deleteImageFromSupabase(proofImagePath);
+    throw err;
+  }
 }
 
 export async function fetchMyClaims(): Promise<Claim[]> {
@@ -747,32 +769,36 @@ export async function adminModerateLostItem(
   if (error) throw new Error(error.message);
 
   if (result?.newly_approved) {
-    const { data: foundList } = await supabase
-      .from('public_found_items')
-      .select('*')
-      .eq('approval_status', 'approved')
-      .in('item_status', ['Available', 'Claim Pending']);
+    try {
+      const { data: foundList } = await supabase
+        .from('public_found_items')
+        .select('*')
+        .eq('approval_status', 'approved')
+        .in('item_status', ['Available', 'Claim Pending']);
 
-    const matches = findMatchesForLostItem(
-      {
-        item_name: result.item_name,
-        category: result.category,
-        description: result.description || '',
-        colour: result.colour,
-        location: result.lost_location,
-        date: result.lost_date,
-      },
-      (foundList || []) as PortalItem[]
-    );
+      const matches = findMatchesForLostItem(
+        {
+          item_name: result.item_name,
+          category: result.category,
+          description: result.description || '',
+          colour: result.colour,
+          location: result.lost_location,
+          date: result.lost_date,
+        },
+        (foundList || []) as PortalItem[]
+      );
 
-    if (matches.length > 0) {
-      await supabase.rpc('admin_notify_match', {
-        p_user_id: result.user_id,
-        p_title: 'Possible Match Found!',
-        p_message: `Found item "${matches[0].item_name}" at ${matches[0].location} matches your lost "${result.item_name}".`,
-        p_related_item_type: 'found',
-        p_related_item_id: matches[0].id,
-      });
+      if (matches.length > 0) {
+        await supabase.rpc('admin_notify_match', {
+          p_user_id: result.user_id,
+          p_title: 'Possible Match Found!',
+          p_message: `Found item "${matches[0].item_name}" at ${matches[0].location} matches your lost "${result.item_name}".`,
+          p_related_item_type: 'found',
+          p_related_item_id: matches[0].id,
+        });
+      }
+    } catch {
+      // Non-fatal: moderation already succeeded
     }
   }
 }
@@ -816,31 +842,35 @@ export async function adminModerateFoundItem(
   if (error) throw new Error(error.message);
 
   if (result?.newly_approved) {
-    const { data: lostList } = await supabase
-      .from('public_lost_items')
-      .select('*')
-      .in('item_status', ['Reported', 'Under Review', 'Available']);
+    try {
+      const { data: lostList } = await supabase
+        .from('public_lost_items')
+        .select('*')
+        .in('item_status', ['Reported', 'Under Review', 'Available']);
 
-    const matches = findMatchesForFoundItem(
-      {
-        item_name: result.item_name,
-        category: result.category,
-        description: result.description || '',
-        colour: result.colour,
-        location: result.found_location,
-        date: result.found_date,
-      },
-      (lostList || []) as PortalItem[]
-    );
+      const matches = findMatchesForFoundItem(
+        {
+          item_name: result.item_name,
+          category: result.category,
+          description: result.description || '',
+          colour: result.colour,
+          location: result.found_location,
+          date: result.found_date,
+        },
+        (lostList || []) as PortalItem[]
+      );
 
-    for (const m of matches.slice(0, 5)) {
-      await supabase.rpc('admin_notify_match', {
-        p_user_id: m.user_id,
-        p_title: 'Possible Match Found!',
-        p_message: `A found item "${result.item_name}" at ${result.found_location} matches your lost report "${m.item_name}".`,
-        p_related_item_type: 'found',
-        p_related_item_id: itemId,
-      });
+      for (const m of matches.slice(0, 5)) {
+        await supabase.rpc('admin_notify_match', {
+          p_user_id: m.user_id,
+          p_title: 'Possible Match Found!',
+          p_message: `A found item "${result.item_name}" at ${result.found_location} matches your lost report "${m.item_name}".`,
+          p_related_item_type: 'found',
+          p_related_item_id: itemId,
+        });
+      }
+    } catch {
+      // Non-fatal: moderation already succeeded
     }
   }
 }

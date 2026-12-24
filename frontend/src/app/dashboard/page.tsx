@@ -30,16 +30,19 @@ export default function StudentDashboardPage() {
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const userId = user?.id;
+
   useEffect(() => {
+    let active = true;
     async function load() {
-      if (!user) return;
+      if (!userId) return;
       try {
-        await refreshUser();
         const [notifRes, myRes, analyticsRes] = await Promise.all([
           fetchNotifications(),
-          fetchMyItems(user.id),
+          fetchMyItems(userId),
           fetchDashboardAnalytics(),
         ]);
+        if (!active) return;
         setNotifications((notifRes || []).slice(0, 5));
         const combined = [...(myRes.lost_items || []), ...(myRes.found_items || [])].sort(
           (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
@@ -49,11 +52,14 @@ export default function StudentDashboardPage() {
       } catch {
         // Ignore transient load error
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
-    if (user) load();
-  }, [user, refreshUser]);
+    load();
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   return (
     <DashboardShell

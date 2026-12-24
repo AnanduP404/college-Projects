@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { GitCompare, Info } from 'lucide-react';
+import { AlertCircle, GitCompare, Info } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
 import { ItemCard } from '@/components/ItemCard';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -16,24 +16,31 @@ interface MatchGroup {
 }
 
 export default function MatchesPage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [groups, setGroups] = useState<MatchGroup[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     async function loadMatches() {
-      if (!user) return;
+      if (authLoading) return;
+      if (!user) {
+        setLoading(false);
+        return;
+      }
+      setError('');
       try {
         const data = await fetchMyMatches(user.id);
         setGroups(data || []);
-      } catch {
+      } catch (err: any) {
+        setError(err.message || 'Could not load matching items.');
         setGroups([]);
       } finally {
         setLoading(false);
       }
     }
     loadMatches();
-  }, [user]);
+  }, [user, authLoading]);
 
   return (
     <DashboardShell
@@ -48,6 +55,13 @@ export default function MatchesPage() {
           name keywords, colour, campus location, and report date.
         </div>
       </div>
+
+      {error && (
+        <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </div>
+      )}
 
       {loading ? (
         <div className="h-64 rounded-2xl bg-slate-200 animate-pulse" />

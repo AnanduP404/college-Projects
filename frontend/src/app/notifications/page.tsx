@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Bell, CheckCheck, GitCompare, Megaphone, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Bell, CheckCheck, GitCompare, Megaphone, ShieldCheck } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
 import {
   fetchNotifications,
@@ -17,13 +17,16 @@ export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const loadNotifications = async () => {
     setLoading(true);
+    setError('');
     try {
       const data = await fetchNotifications();
       setNotifications(data || []);
-    } catch {
+    } catch (err: any) {
+      setError(err.message || 'Could not load notifications.');
       setNotifications([]);
     } finally {
       setLoading(false);
@@ -35,16 +38,26 @@ export default function NotificationsPage() {
   }, []);
 
   const markRead = async (id: number) => {
-    await markNotificationRead(id);
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
-    await refreshUser();
+    setError('');
+    try {
+      await markNotificationRead(id);
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
+      await refreshUser();
+    } catch (err: any) {
+      setError(err.message || 'Could not mark notification as read.');
+    }
   };
 
   const markAllRead = async () => {
     if (!user) return;
-    await markAllNotificationsRead(user.id);
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-    await refreshUser();
+    setError('');
+    try {
+      await markAllNotificationsRead(user.id);
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      await refreshUser();
+    } catch (err: any) {
+      setError(err.message || 'Could not mark all notifications as read.');
+    }
   };
 
   const displayed =
@@ -91,6 +104,13 @@ export default function NotificationsPage() {
           Mark All Read
         </button>
       </div>
+
+      {error && (
+        <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </div>
+      )}
 
       {loading ? (
         <div className="h-64 rounded-2xl bg-slate-200 animate-pulse" />

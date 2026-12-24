@@ -84,7 +84,7 @@ export default function AdminLoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@campusfind.edu"
+                placeholder="admin@college.edu"
                 className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
@@ -112,17 +112,7 @@ export default function AdminLoginPage() {
             </button>
           </form>
 
-          <div className="mt-5 pt-4 border-t border-slate-200 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('admin@campusfind.edu');
-                setPassword('Admin@123');
-              }}
-              className="text-xs font-semibold text-blue-600 hover:underline"
-            >
-              Fill Demo Admin Credentials
-            </button>
+          <div className="mt-5 pt-4 border-t border-slate-200 flex items-center justify-end">
             <Link
               href="/login"
               className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"

@@ -33,6 +33,9 @@ export async function uploadImageToSupabase(
   if (!ALLOWED_MIME_TYPES.has(file.type)) {
     throw new Error('Only JPG, PNG, WEBP, and GIF images are allowed.');
   }
+  if (file.size <= 0) {
+    throw new Error('Selected image file is empty.');
+  }
   if (file.size > MAX_FILE_SIZE_BYTES) {
     throw new Error('Image size must not exceed 5 MB.');
   }

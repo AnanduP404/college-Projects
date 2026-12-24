@@ -27,15 +27,27 @@ export default function LoginPage() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setForgotMsg('');
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !password) {
+      setError('Please enter both your email address and password.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const supabase = getSupabase();
       const { error: signInErr } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
+        email: cleanEmail,
         password,
       });
       if (signInErr) {
-        throw new Error(signInErr.message || 'Invalid email or password.');
+        const msg = signInErr.message || 'Invalid email or password.';
+        if (msg.toLowerCase().includes('email not confirmed')) {
+          throw new Error('Please confirm your email address from your inbox before logging in.');
+        }
+        throw new Error(msg);
       }
 
       const profile = await refreshUser();
@@ -56,18 +68,25 @@ export default function LoginPage() {
     e.preventDefault();
     setError('');
     setForgotMsg('');
+
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Please enter a valid registered email address.');
+      return;
+    }
+
     setSendingReset(true);
     try {
       const supabase = getSupabase();
       const redirectTo = `${window.location.origin}/reset-password`;
       const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
-        forgotEmail.trim().toLowerCase(),
+        cleanEmail,
         { redirectTo }
       );
       if (resetErr) throw new Error(resetErr.message);
 
       setForgotMsg(
-        'If this email is registered, a Supabase password reset link has been sent to your inbox.'
+        'If this email is registered, a password reset link has been sent to your inbox.'
       );
       setShowForgot(false);
     } catch (err: any) {
@@ -118,7 +137,7 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="aarav.sharma@college.edu"
+                  placeholder="you@college.edu"
                   className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -192,40 +211,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* Quick Demo Accounts for Academic Presentation */}
-          <div className="mt-6 pt-5 border-t border-slate-200">
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">
-              Quick Demo Credentials
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('aarav.sharma@college.edu');
-                  setPassword('Student@123');
-                  setShowForgot(false);
-                }}
-                className="px-3 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold text-left"
-              >
-                Student Demo
-                <span className="block text-[10px] font-normal text-blue-600">aarav.sharma@...</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('kavitha.rao@college.edu');
-                  setPassword('Staff@123');
-                  setShowForgot(false);
-                }}
-                className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold text-left"
-              >
-                Staff Demo
-                <span className="block text-[10px] font-normal text-slate-600">kavitha.rao@...</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-5 flex items-center justify-between text-xs text-slate-600">
+          <div className="mt-6 pt-5 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
             <span>
               New student or staff?{' '}
               <Link href="/register" className="text-blue-600 font-semibold hover:underline">

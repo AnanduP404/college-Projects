@@ -33,7 +33,9 @@ import { ItemHistoryEntry, PortalItem } from '@/types';
 
 export default function ItemDetailsPage() {
   const params = useParams<{ type: string; id: string }>();
-  const type = params.type === 'lost' ? 'lost' : 'found';
+  const rawType = params.type;
+  const isValidType = rawType === 'lost' || rawType === 'found';
+  const type: 'lost' | 'found' = rawType === 'lost' ? 'lost' : 'found';
   const id = params.id;
   const { user } = useAuth();
 
@@ -59,7 +61,13 @@ export default function ItemDetailsPage() {
       setLoading(true);
       setError('');
       try {
+        if (!isValidType) {
+          throw new Error('Invalid item type in URL.');
+        }
         const numericId = Number(id);
+        if (!Number.isInteger(numericId) || numericId <= 0) {
+          throw new Error('Invalid item ID in URL.');
+        }
         const [detailRes, matchRes] = await Promise.all([
           fetchItemDetail(type, numericId),
           fetchItemMatches(type, numericId),
@@ -79,7 +87,7 @@ export default function ItemDetailsPage() {
       }
     }
     load();
-  }, [type, id, user]);
+  }, [type, isValidType, id, user]);
 
   const handleClaimSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
